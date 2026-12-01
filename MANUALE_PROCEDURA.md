@@ -179,3 +179,29 @@ I backup delle versioni precedenti sono in `no_operative/` sul PC di sviluppo, c
 | `sendfile.R` | invii FTP/SCP |
 | `estrai_dati_modelli.r`, `extract_samples_simple.R`, `location/wk_staz_obs_61.rds` | estrazioni sulle stazioni |
 | `send_mail_*.py` | mail di esito |
+| `icon_proc.sh`, `icon_moloch.py` | catena parallela ICON-EU (sezione 12) |
+
+## 12. Catena parallela ICON-EU (5 giorni orari)
+
+Indipendente dalla procedura MOLOCH: non ne usa i file e non ne cambia i prodotti.
+
+* **`icon_proc.sh 00|12`** (cron) lancia **`icon_moloch.py`**, che per il run ICON-EU indicato:
+  1. aspetta che il run sia completo sul server open data del DWD (fino a 3 ore) e scarica
+     T_2M, TD_2M, U_10M, V_10M, VMAX_10M, PMSL, CLCT, ASWDIR_S, ASWDIFD_S
+     (passi +1..+78 orari, +81..+120 triorari; circa 830 file, ~0.9 GB);
+  2. li riporta con `cdo remapbil` sulla griglia MOLOCH 651x551 (0.02 gradi);
+  3. ricostruisce la serie oraria +1..+120: oltre +78 h le ore mancanti sono interpolate
+     linearmente; la radiazione (media dall'inizio del run) e' convertita in media oraria e, nei
+     blocchi triorari, distribuita sulle tre ore con il coseno dell'angolo zenitale;
+  4. calcola con salutepy le stesse 42 variabili dei NetCDF MOLOCH e scrive **120 file**
+     `icon<HH>_AAAAMMGGHH.nc` (ora italiana nel nome) in
+     `/home/salute/data/output/products_icon/<AAAAMMGGHH del run>/`, piu' `okicon.file` alla fine.
+* Ore coperte: dal run +1 h al run +120 h (run 12: dalle 13/14 locali del giorno del run alle
+  12/13 locali del quinto giorno; run 00: dalle 01/02 locali alle 00/01 locali del quinto giorno).
+* Variabili non disponibili in ICON-EU: `lapr` (valori mancanti). Pressione: dal livello del mare.
+* In caso di errore: mail con oggetto "Catena ICON run <HH> fallita" (stesso `salute_env.sh`).
+* Cron consigliato (ora del server): run 00 verso le 04:30 UTC, run 12 verso le 16:30 UTC.
+  Il DWD pubblica il run in circa 2h40'-3h30' e lo tiene online circa 24 ore. Evitare di farla
+  girare insieme alla procedura MOLOCH (stessi core): `SALUTE_ICON_NCORES` (default 8).
+* Prova senza download, con file gia' scaricati: `python icon_moloch.py --run 12 --date AAAAMMGG
+  --source-dir <cartella con PARAM_fff.grib2> -n 3`.

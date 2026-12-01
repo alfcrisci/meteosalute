@@ -14,6 +14,12 @@ destinazione.
 Il calcolo dei NetCDF può essere fatto in R (`rBiometeo`, `HeatStress`) o in Python con
 [salutepy](https://github.com/alfcrisci/salutepy).
 
+## Catena parallela ICON-EU
+
+`icon_proc.sh 00|12` + `icon_moloch.py`: ogni run ICON-EU (00 e 12 UTC) viene scaricato dal DWD,
+riportato sulla griglia MOLOCH 0.02° e trasformato negli stessi 42 indici per **5 giorni orari**
+(120 NetCDF `icon<HH>_AAAAMMGGHH.nc`). Dettagli nella sezione 12 del manuale.
+
 ## Installazione
 
 ```bash
