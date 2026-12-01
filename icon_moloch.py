@@ -11,9 +11,16 @@
 #      coseno dell'angolo zenitale (segue il ciclo del sole);
 #   4. calcola con salutepy gli stessi 42 indici dei NetCDF MOLOCH (tempo valido reale,
 #      WBGT con hour=TRUE, globo 0.15 m) e scrive 120 file icon<HH>_AAAAMMGGHH.nc con l'ora
-#      italiana nel nome (offset CET/CEST del primo file fisso per tutto il run).
+#      italiana nel nome (offset CET/CEST del primo file fisso per tutto il run);
+#   5. per i giorni locali completi (24 ore): file giornalieri, massime, minime, escursione,
+#      maschere Tmax >= 34 C e Tmin <= 0 C (cdo);
+#   6. mappe orarie e giornaliere con graph_fast.r (stesse mappe di MOLOCH, con "ICON-EU"
+#      nell'annotazione) in <graphdir>/<AAAAMMGGHH del run>/;
+#   7. matrici CSV orarie (WBGT, UTCI, rischio, windchill) e delle massime giornaliere.
 #
-# Output: <outdir>/<AAAAMMGGHH del run>/icon<HH>_AAAAMMGGHH.nc  +  okicon.file a fine lavoro
+# Output: <outdir>/<AAAAMMGGHH del run>/icon<HH>_AAAAMMGGHH.nc, day_/max_/min_/excursion_/
+#         tgt34_/tdayice_AAAA-MM-GG.nc, matrici/*.csv  +  okicon.file a fine lavoro
+#         <graphdir>/<AAAAMMGGHH del run>/*.png
 # Non tocca la catena MOLOCH (cartelle e nomi diversi).
 #
 # Uso:
@@ -228,6 +235,87 @@ def compute_and_write(ds, run, outdir, workers, n_files, compress):
 
 
 # ------------------------------------------------------------------------------------------
+# prodotti giornalieri, mappe, matrici
+
+def cdo(*args):
+    subprocess.run(["cdo", "-s", "-O"] + [str(x) for x in args], check=True)
+
+
+def daily_products(outdir, run):
+    """File giornalieri per i giorni locali completi (24 file orari). Ritorna le date AAAA-MM-GG."""
+    days = {}
+    for f in sorted(outdir.glob(f"icon{run:%H}_??????????.nc")):
+        days.setdefault(f.stem.split("_")[1][:8], []).append(f)
+    full = [d for d in sorted(days) if len(days[d]) == 24]
+    out = []
+    for d in full:
+        iso = f"{d[:4]}-{d[4:6]}-{d[6:]}"
+        day, mx, mn = outdir / f"day_{iso}.nc", outdir / f"max_{iso}.nc", outdir / f"min_{iso}.nc"
+        cdo("cat", *sorted(days[d]), day)                                   # 24 ore in un file
+        cdo("-selvar,ta2m", "-timmax", day, mx)                             # massima
+        cdo("-selvar,ta2m", "-timmin", day, mn)                             # minima
+        cdo("sub", mx, mn, outdir / f"excursion_{iso}.nc")                  # escursione
+        cdo("-expr,t_gt34=(ta2m>=34)?1:0;", mx, outdir / f"tgt34_{iso}.nc")   # mappa TGG35
+        cdo("-expr,t_dayice=(ta2m<=0)?1:0;", mn, outdir / f"tdayice_{iso}.nc")  # giorni di gelo
+        out.append(iso)
+    log(f"giorni completi: {', '.join(out) if out else 'nessuno'}")
+    return out
+
+
+def make_maps(outdir, graphdir, run, workers):
+    """Mappe con graph_fast.r (stesso codice delle mappe MOLOCH, cartelle e annotazioni ICON)."""
+    graphdir.mkdir(parents=True, exist_ok=True)
+    for f in graphdir.glob("*.png"):
+        f.unlink()
+    env = dict(os.environ,
+               SALUTE_GRAPH_DATADIR=f"{outdir}/", SALUTE_GRAPH_OUTDIR=f"{graphdir}/",
+               SALUTE_GRAPH_PATTERN=f"icon{run:%H}_", SALUTE_GRAPH_MODEL="ICON-EU ",
+               SALUTE_GRAPH_INIT=f"{run:%Y-%m-%d} +{run:%H} UTC", SALUTE_GRAPH_INITDAY=f"{run:%Y-%m-%d} {run:%H} UTC",
+               SALUTE_GRAPH_HOUR0="1", SALUTE_GRAPH_DAILY_EXTRA="1", SALUTE_GRAPH_TAG=f"icon{run:%H}x",
+               SALUTE_NCORES=str(workers))
+    script = Path(__file__).with_name("graph_fast.r")
+    log(f"mappe con {script.name} in {graphdir}")
+    subprocess.run(["Rscript", str(script)], check=True, env=env)
+
+
+MATRIX_VARS = ["wbgtsun", "wbgtsha", "utci", "utcisha", "rkcla_int", "rkcla_nint", "windchill"]
+
+
+def write_matrices(outdir, run, geo_csv, landmask_rds, days):
+    """Matrici CSV come crea_matrici.r: ID, X, Y, Z, P e una colonna per ora (o per giorno)."""
+    import netCDF4
+    import pandas as pd
+    import pyreadr
+    mdir = outdir / "matrici"
+    mdir.mkdir(exist_ok=True)
+    geo = pd.read_csv(geo_csv)
+    lm = list(pyreadr.read_r(str(landmask_rds)).values())[0]
+    lm = np.asarray(lm.iloc[:, 0] if hasattr(lm, "iloc") else lm).ravel()
+    base = pd.DataFrame({"ID": np.arange(1, len(geo) + 1)})
+    base[["X", "Y", "Z"]] = geo.iloc[:, :3].values
+    base["P"] = lm
+    files = sorted(outdir.glob(f"icon{run:%H}_??????????.nc"))
+    labels = [datetime.strptime(f.stem.split("_")[1], "%Y%m%d%H").strftime("%Y-%m-%d %H:%M") for f in files]
+
+    def read(f, var):
+        with netCDF4.Dataset(f) as nc:
+            a = np.asarray(nc[var][:], dtype=np.float32).ravel()   # nord->sud, ovest->est (come R)
+        a[a <= -999] = np.nan
+        return np.round(a, 1)
+
+    for var in MATRIX_VARS:
+        df = pd.concat([base, pd.DataFrame(np.column_stack([read(f, var) for f in files]), columns=labels)], axis=1)
+        df.to_csv(mdir / f"icon{run:%H}_{var}_latest.csv", index=False, na_rep="NA", float_format="%.1f")
+        log(f"matrice {var}: {len(files)} ore")
+    if days:
+        cols = {f"day_{d}": read(outdir / f"max_{d}.nc", "ta2m") for d in days}
+        pd.concat([base, pd.DataFrame(cols)], axis=1).to_csv(
+            mdir / f"icon{run:%H}_tmax_latest.csv", index=False, na_rep="NA", float_format="%.1f")
+        log(f"matrice tmax: {len(days)} giorni")
+    (mdir / "date_latest.txt").write_text(f"{run:%Y%m%d%H}\n")
+
+
+# ------------------------------------------------------------------------------------------
 
 def mail_error(subject, body):
     script = Path(__file__).with_name("send_mail_nomodel.py")
@@ -247,8 +335,14 @@ def main(argv=None):
     ap.add_argument("--download-threads", type=int, default=8)
     ap.add_argument("--wait-min", type=int, default=120, help="minuti massimi di attesa del run completo")
     ap.add_argument("-n", "--n-files", type=int, default=120, help="ore da produrre (prove: meno di 120)")
+    ap.add_argument("--graphdir", default="/home/salute/wrf/graph_icon", help="cartella delle mappe")
+    ap.add_argument("--geo", default="/home/salute/data/ZONAWKCLIMATE2/geo/XYZ_mol02.csv", help="coordinate e quota dei pixel")
+    ap.add_argument("--landmask", default=str(Path(__file__).with_name("landmask_data.rds")), help="maschera terra/mare")
+    ap.add_argument("--no-maps", action="store_true", help="non produrre le mappe")
+    ap.add_argument("--no-matrici", action="store_true", help="non produrre le matrici CSV")
     ap.add_argument("--keep", action="store_true", help="non cancellare i file temporanei")
-    ap.add_argument("--compress", action="store_true", help="NetCDF compressi (zlib)")
+    ap.add_argument("--no-compress", action="store_true", help="NetCDF non compressi (circa 60 MB per ora invece di ~15)")
+    ap.add_argument("--keep-runs", type=int, default=4, help="run da tenere su disco (NetCDF e mappe); i piu' vecchi sono cancellati")
     ap.add_argument("--mail-on-error", action="store_true", help="mail con send_mail_nomodel.py se fallisce")
     a = ap.parse_args(argv)
 
@@ -260,6 +354,7 @@ def main(argv=None):
     try:
         work.mkdir(parents=True, exist_ok=True)
         outdir.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(outdir / "matrici", ignore_errors=True)
         for f in outdir.glob("*"):
             f.unlink()
         griddes = Path(a.griddes) if a.griddes else work / "moloch_grid.txt"
@@ -284,8 +379,19 @@ def main(argv=None):
         ds = build_dataset(fields, run, lat, lon)
 
         log("calcolo degli indici con salutepy")
-        files = compute_and_write(ds, run, outdir, a.workers, min(a.n_files, 120), a.compress)
+        files = compute_and_write(ds, run, outdir, a.workers, min(a.n_files, 120), not a.no_compress)
+        del ds, fields
+        days = daily_products(outdir, run)
+        if not a.no_maps:
+            make_maps(outdir, Path(a.graphdir) / f"{run:%Y%m%d%H}", run, a.workers)
+        if not a.no_matrici:
+            write_matrices(outdir, run, a.geo, a.landmask, days)
         (outdir / "okicon.file").write_text("ok\n")
+        for base in (Path(a.outdir), Path(a.graphdir)):                     # pulizia dei run vecchi
+            runs = sorted(d for d in base.glob("??????????") if d.is_dir())
+            for d in runs[:-a.keep_runs] if a.keep_runs > 0 else []:
+                shutil.rmtree(d, ignore_errors=True)
+                log(f"cancellato il run vecchio {d}")
         log(f"fatto: {len(files)} NetCDF in {outdir} in {(time.time() - t_start) / 60:.1f} minuti")
         if not a.keep and not a.source_dir:
             shutil.rmtree(work, ignore_errors=True)

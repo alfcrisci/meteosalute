@@ -194,14 +194,26 @@ Indipendente dalla procedura MOLOCH: non ne usa i file e non ne cambia i prodott
      linearmente; la radiazione (media dall'inizio del run) e' convertita in media oraria e, nei
      blocchi triorari, distribuita sulle tre ore con il coseno dell'angolo zenitale;
   4. calcola con salutepy le stesse 42 variabili dei NetCDF MOLOCH e scrive **120 file**
-     `icon<HH>_AAAAMMGGHH.nc` (ora italiana nel nome) in
-     `/home/salute/data/output/products_icon/<AAAAMMGGHH del run>/`, piu' `okicon.file` alla fine.
+     `icon<HH>_AAAAMMGGHH.nc` (ora italiana nel nome, compressi);
+  5. per i **giorni locali completi** (24 ore, di solito 4): `day_`, `max_`, `min_`, `excursion_`,
+     `tgt34_` (Tmax >= 34 C) e `tdayice_` (Tmin <= 0 C) `AAAA-MM-GG.nc`;
+  6. **mappe** con `graph_fast.r` (stesse mappe MOLOCH: 23 orarie per ora, max/min/escursione,
+     TGG35, giorni di gelo; annotazione "ICON-EU Init.: ... +12 UTC") in
+     `/home/salute/wrf/graph_icon/<AAAAMMGGHH del run>/` (circa 2.770 PNG per run);
+  7. **matrici CSV** in `<run>/matrici/`: `icon<HH>_{wbgtsun,wbgtsha,utci,utcisha,rkcla_int,rkcla_nint,windchill}_latest.csv`
+     (ID, X, Y, Z, P e una colonna per ora) e `icon<HH>_tmax_latest.csv` (una colonna per giorno).
+* Cartelle: NetCDF e matrici in `/home/salute/data/output/products_icon/<AAAAMMGGHH del run>/`,
+  `okicon.file` a fine lavoro. Restano su disco gli ultimi 4 run (`--keep-runs`).
 * Ore coperte: dal run +1 h al run +120 h (run 12: dalle 13/14 locali del giorno del run alle
   12/13 locali del quinto giorno; run 00: dalle 01/02 locali alle 00/01 locali del quinto giorno).
 * Variabili non disponibili in ICON-EU: `lapr` (valori mancanti). Pressione: dal livello del mare.
+* `graph_fast.r` legge le variabili `SALUTE_GRAPH_*` impostate da `icon_moloch.py`; senza di esse
+  funziona come prima per MOLOCH. I PNG temporanei di GrADS hanno un'etichetta diversa per catena,
+  quindi le mappe ICON e MOLOCH possono essere prodotte anche contemporaneamente.
+* Mappe e matrici non vengono inviate ai server. Opzioni: `--no-maps`, `--no-matrici`, `--no-compress`.
 * In caso di errore: mail con oggetto "Catena ICON run <HH> fallita" (stesso `salute_env.sh`).
 * Cron consigliato (ora del server): run 00 verso le 04:30 UTC, run 12 verso le 16:30 UTC.
   Il DWD pubblica il run in circa 2h40'-3h30' e lo tiene online circa 24 ore. Evitare di farla
-  girare insieme alla procedura MOLOCH (stessi core): `SALUTE_ICON_NCORES` (default 8).
+  girare insieme al calcolo dei NetCDF MOLOCH (stessi core): `SALUTE_ICON_NCORES` (default 8).
 * Prova senza download, con file gia' scaricati: `python icon_moloch.py --run 12 --date AAAAMMGG
-  --source-dir <cartella con PARAM_fff.grib2> -n 3`.
+  --source-dir <cartella con PARAM_fff.grib2> -n 36`.
