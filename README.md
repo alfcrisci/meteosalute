@@ -18,9 +18,9 @@ Il calcolo dei NetCDF può essere fatto in R (`rBiometeo`, `HeatStress`) o in Py
 
 ```bash
 cd /home/salute/wrf
-git clone https://github.com/<utente>/meteosalute-worklimate.git scripts23
+git clone https://github.com/alfcrisci/meteosalute-.git scripts23
 cd scripts23
-cp salute_env.sh.example salute_env.sh     # credenziali e destinazioni: NON va su git
+cp salute_env.sh.example salute_env.sh     # credenziali e destinazioni da riempire sul server
 chmod 600 salute_env.sh
 nano salute_env.sh                          # inserire i valori reali
 ```
