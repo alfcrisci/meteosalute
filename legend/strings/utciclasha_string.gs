@@ -1,0 +1,20 @@
+'set strsiz 0.09'
+'set string 1 tl 4'
+'draw string 0.5 0.22 estremo'
+'draw string 1.4 0.3 molto'
+'draw string 1.4 0.15 intenso'
+'draw string 2.2 0.22 intenso'
+'draw string 3.0 0.22 moderato'
+'draw string 3.8 0.22 leggero'
+'draw string 4.5 0.22 nessuno'
+'draw string 5.3 0.22 moderato'
+'draw string 6.2 0.22 intenso'
+'draw string 7.0 0.3 molto'
+'draw string 7.0 0.15 intenso'
+'draw string 7.8 0.22 estremo'
+'set strsiz 0.1'
+'draw string 1.6 0.7 disagio termico da freddo'
+'draw string 5.10 0.7 disagio termico da caldo'
+
+
+

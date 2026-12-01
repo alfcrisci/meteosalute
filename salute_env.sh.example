@@ -1,0 +1,16 @@
+#!/bin/bash
+# ==========================================================================================
+# salute_env.sh - MODELLO delle credenziali e destinazioni: copiare in salute_env.sh e della procedura Meteosalute/Worklimate.
+# Letto da italia_proc_23.sh. NON va su git (.gitignore). Permessi: chmod 600 salute_env.sh
+# Usato da: send_mail_*.py (SALUTE_SMTP_*, SALUTE_MAIL_TO) e sendfile.R (SALUTE_FTP_*, SALUTE_SCP_DEST, SSHPASS)
+# Per lanciare uno script a mano:  source salute_env.sh && Rscript sendfile.R
+# ==========================================================================================
+export SALUTE_SMTP_USER='utente@dominio.it'
+export SALUTE_SMTP_PASSWORD='CAMBIAMI'
+export SALUTE_SMTP_SERVER='outlook.office365.com'
+export SALUTE_SMTP_PORT=587
+export SALUTE_MAIL_TO='destinatario1@dominio.it,destinatario2@dominio.it'          # destinatari separati da virgola
+export SALUTE_FTP_HOST='ftp.esempio.it'                 # server FTP zonazero
+export SALUTE_FTP_USERPWD='utente:CAMBIAMI'              # utente:password FTP
+export SALUTE_SCP_DEST='utente@server.esempio.it'                 # utente@server LaMMA per scp
+export SSHPASS='CAMBIAMI'                         # password scp (usata da sshpass -e)

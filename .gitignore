@@ -1,0 +1,22 @@
+# credenziali: MAI su git (modello in salute_env.sh.example)
+salute_env.sh
+*.env
+
+# file prodotti a run-time nella cartella degli script
+/*.png
+/*.nc
+/*.grb2*
+okfileprocedura.file
+DATERUN.txt
+date_*.txt
+*.log
+Rplots.pdf
+
+# backup, archivi e prove locali
+no_operative/
+*.zip
+*_backup*
+*.bak
+.Rhistory
+.RData
+__pycache__/
